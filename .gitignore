@@ -1,0 +1,33 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+*.pdb
+
+# Portable builds & packaging
+*.AppImage
+*.AppDir/
+*.exe
+*.dll
+*.so
+
+# Generated outputs
+/output/
+*.usmap
+aes_key.txt
+keys_and_mappings.json
+
+# Third-party binaries (UsmapGen)
+/tools/
+
+# Editor, OS & environment files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
+.env
+.env.*

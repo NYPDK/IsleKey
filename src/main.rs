@@ -25,6 +25,9 @@ const CHECK_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 
 
 fn main() -> iced::Result {
     #[cfg(target_os = "linux")]
+    register_linux_desktop_icon();
+
+    #[cfg(target_os = "linux")]
     let platform_specific = window::settings::PlatformSpecific {
         application_id: "islekey".to_string(),
         ..Default::default()
@@ -659,4 +662,83 @@ fn load_window_icon() -> Option<window::Icon> {
         }
     }
     window::icon::from_rgba(rgba, 64, 64).ok()
+}
+
+#[cfg(target_os = "linux")]
+fn render_icon_png(size: u32) -> Option<Vec<u8>> {
+    let tree = resvg::usvg::Tree::from_data(ICON_SVG, &resvg::usvg::Options::default()).ok()?;
+    let mut pix = resvg::tiny_skia::Pixmap::new(size, size)?;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(
+            size as f32 / tree.size().width(),
+            size as f32 / tree.size().height(),
+        ),
+        &mut pix.as_mut(),
+    );
+    pix.encode_png().ok()
+}
+
+#[cfg(target_os = "linux")]
+fn register_linux_desktop_icon() {
+    let data_home = std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")));
+    let Some(data_home) = data_home else { return };
+
+    let svg_dir = data_home.join("icons/hicolor/scalable/apps");
+    let png_dir = data_home.join("icons/hicolor/256x256/apps");
+    let app_dir = data_home.join("applications");
+    let _ = std::fs::create_dir_all(&svg_dir);
+    let _ = std::fs::create_dir_all(&png_dir);
+    let _ = std::fs::create_dir_all(&app_dir);
+
+    let svg_path = svg_dir.join("islekey.svg");
+    let svg_changed = std::fs::read(&svg_path).ok().as_deref() != Some(ICON_SVG);
+    if svg_changed {
+        let _ = std::fs::write(&svg_path, ICON_SVG);
+    }
+
+    let png_path = png_dir.join("islekey.png");
+    if svg_changed || !png_path.is_file() {
+        if let Some(png) = render_icon_png(256) {
+            let _ = std::fs::write(&png_path, png);
+        }
+    }
+
+    let desktop_path = app_dir.join("islekey.desktop");
+    let desktop_existed = desktop_path.is_file();
+    let can_write = match std::fs::read_to_string(&desktop_path) {
+        Ok(existing) => existing.contains("# managed by islekey"),
+        Err(_) => true,
+    };
+    if can_write {
+        let exec = std::env::var("APPIMAGE")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .or_else(|| std::env::current_exe().ok().map(|p| p.to_string_lossy().into_owned()))
+            .unwrap_or_else(|| "islekey".into());
+        let icon = if png_path.is_file() { &png_path } else { &svg_path };
+        let content = format!(
+            "[Desktop Entry]\n\
+             # managed by islekey\n\
+             Type=Application\n\
+             Name=IsleKey\n\
+             Comment=AES-256 key extractor and static .usmap generator for The Isle\n\
+             Exec=\"{}\"\n\
+             Icon={}\n\
+             StartupWMClass=islekey\n\
+             Terminal=false\n\
+             NoDisplay=true\n",
+            exec.replace('\\', "\\\\").replace('"', "\\\""),
+            icon.display(),
+        );
+        if std::fs::write(&desktop_path, content).is_ok() && !desktop_existed {
+            let _ = std::process::Command::new("kbuildsycoca6")
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+        }
+    }
 }

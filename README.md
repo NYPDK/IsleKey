@@ -2,6 +2,8 @@
 
 One-click AES-256 key extractor and static `.usmap` generator for **The Isle** (Linux and Windows).
 
+![IsleKey](assets/screenshot.png)
+
 ## Download
 
 Grab the latest portable build from [Releases](https://github.com/NYPDK/IsleKey/releases/latest):
